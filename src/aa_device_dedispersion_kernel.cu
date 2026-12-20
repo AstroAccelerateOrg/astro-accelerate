@@ -13,6 +13,14 @@ namespace astroaccelerate {
   __device__ __constant__ int i_nsamp, i_nchans, i_t_processed_s;
   __device__ __constant__ float dm_shifts[8192];
 
+  // Note on nsamp_counter in the six shared-memory kernels below. It is the offset, in samples, of the element of
+  // d_input that a thread reads. It grows by UNROLLS * i_nsamp on every step of the loop over channels, so by the
+  // last channel it is close to nchans * i_nsamp, the number of samples in the input chunk. A chunk can hold more
+  // than 2^31 samples (for example 4096 channels and more than 524288 time samples). A 32-bit int then wraps to
+  // a negative offset and the kernel reads 8 GB below the intended address, which gives wrong results for the
+  // channels processed last and, usually, no error. nsamp_counter is therefore a size_t, and the products that
+  // are added to it are computed in size_t as well.
+
   __global__ void shared_dedisperse_kernel_4bit_4096p(unsigned short *d_input, float *d_output, float *d_dm_shifts, float mstartdm, float mdmstep, int chan_shift){
 
      unsigned char temp_f;
@@ -27,7 +35,7 @@ namespace astroaccelerate {
         float findex = ((threadIdx.x*4) + 3); // + 1 
 
         int idx           = (threadIdx.x + (threadIdx.y*SDIVINT));
-        int nsamp_counter = (idx + (blockIdx.x*(4*SNUMREG*SDIVINT)));
+        size_t nsamp_counter = ((size_t) idx + (size_t) (blockIdx.x*(4*SNUMREG*SDIVINT))); // size_t: see the note on nsamp_counter at the top of this file
 
         float shift_two = (mstartdm + (__int2float_rz(blockIdx.y)*SFDIVINDM*mdmstep));
         float shift_one = (__int2float_rz(threadIdx.y)*mdmstep);
@@ -51,7 +59,7 @@ namespace astroaccelerate {
 
                 for (j = 0; j < UNROLLS; j++)
                 {
-                        temp_f = (unsigned char)(__ldg((d_input + (__float2int_rz(d_dm_shifts[c + j]*shift_two))) + (nsamp_counter + (j*i_nsamp))));
+                        temp_f = (unsigned char)(__ldg((d_input + (__float2int_rz(d_dm_shifts[c + j]*shift_two))) + (nsamp_counter + ((size_t) j*(size_t) i_nsamp))));
 
                         test[j][idx + 3].x = temp_f;
                         test[j][idx + 2].y = temp_f;
@@ -61,7 +69,7 @@ namespace astroaccelerate {
                         shift[j] = __float2int_rz(shift_one*d_dm_shifts[c + j] + findex);
                 }
 
-                nsamp_counter = (nsamp_counter + (UNROLLS*i_nsamp));
+                nsamp_counter = (nsamp_counter + ((size_t) UNROLLS*(size_t) i_nsamp));
 
                 __syncthreads();
 
@@ -121,7 +129,7 @@ namespace astroaccelerate {
         }
 
         int idx           = (threadIdx.x + (threadIdx.y*SDIVINT));
-        int nsamp_counter = (idx + (blockIdx.x*(4*SNUMREG*SDIVINT)));
+        size_t nsamp_counter = ((size_t) idx + (size_t) (blockIdx.x*(4*SNUMREG*SDIVINT))); // size_t: see the note on nsamp_counter at the top of this file
 
         float shift_two = (mstartdm + (__int2float_rz(blockIdx.y)*SFDIVINDM*mdmstep));
         float shift_one = (__int2float_rz(threadIdx.y)*mdmstep);
@@ -132,7 +140,7 @@ namespace astroaccelerate {
 
                 for (j = 0; j < UNROLLS; j++)
                 {
-                        temp_f = (unsigned char)(__ldg((d_input + (__float2int_rz(dm_shifts[c + j]*shift_two))) + (nsamp_counter + (j*i_nsamp))));
+                        temp_f = (unsigned char)(__ldg((d_input + (__float2int_rz(dm_shifts[c + j]*shift_two))) + (nsamp_counter + ((size_t) j*(size_t) i_nsamp))));
 
                         test[j][idx + 3].x = temp_f;
                         test[j][idx + 2].y = temp_f;
@@ -142,7 +150,7 @@ namespace astroaccelerate {
                         shift[j] = __float2int_rz(shift_one*dm_shifts[c + j] + findex);
                 }
 
-                nsamp_counter = (nsamp_counter + (UNROLLS*i_nsamp));
+                nsamp_counter = (nsamp_counter + ((size_t) UNROLLS*(size_t) i_nsamp));
 
                 __syncthreads();
 
@@ -191,7 +199,7 @@ namespace astroaccelerate {
       }
 
     int idx 	  = ( threadIdx.x + ( threadIdx.y * SDIVINT ) );
-    int nsamp_counter = ( idx + ( blockIdx.x * ( 2 * SNUMREG * SDIVINT ) ) );
+    size_t nsamp_counter = ( (size_t) idx + (size_t) ( blockIdx.x * ( 2 * SNUMREG * SDIVINT ) ) ); // size_t: see the note on nsamp_counter at the top of this file
 
     float shift_two = ( mstartdm + ( __int2float_rz(blockIdx.y) * SFDIVINDM * mdmstep ) );
     float shift_one = ( __int2float_rz(threadIdx.y) * mdmstep );
@@ -203,7 +211,7 @@ namespace astroaccelerate {
 
 	for (j = 0; j < UNROLLS; j++)
 	  {
-	    temp_f = ( __ldg(( d_input + ( __float2int_rz(dm_shifts[c + j] * shift_two) ) )  + ( nsamp_counter + ( j * i_nsamp ) )) );
+	    temp_f = ( __ldg(( d_input + ( __float2int_rz(dm_shifts[c + j] * shift_two) ) )  + ( nsamp_counter + ( (size_t) j * (size_t) i_nsamp ) )) );
 
 	    f_line[j][idx + 1].x = temp_f;
 	    f_line[j][idx    ].y = temp_f;
@@ -211,7 +219,7 @@ namespace astroaccelerate {
 	    shift[j] = __float2int_rz(shift_one * dm_shifts[c + j] + findex);
 	  }
 
-	nsamp_counter = ( nsamp_counter + ( UNROLLS * i_nsamp ) );
+	nsamp_counter = ( nsamp_counter + ( (size_t) UNROLLS * (size_t) i_nsamp ) );
 
 	__syncthreads();
 
@@ -257,7 +265,7 @@ namespace astroaccelerate {
 		}
 		
 		int idx 	  = ( threadIdx.x + ( threadIdx.y * SDIVINT ) );
-		int nsamp_counter = ( idx + ( blockIdx.x * ( 2 * SNUMREG * SDIVINT ) ) );
+		size_t nsamp_counter = ( (size_t) idx + (size_t) ( blockIdx.x * ( 2 * SNUMREG * SDIVINT ) ) ); // size_t: see the note on nsamp_counter at the top of this file
 		
 		float shift_two = ( mstartdm + ( __int2float_rz(blockIdx.y) * SFDIVINDM * mdmstep ) );
 		float shift_one = ( __int2float_rz(threadIdx.y) * mdmstep );
@@ -266,7 +274,7 @@ namespace astroaccelerate {
 			
 			__syncthreads();
 			for (j = 0; j < UNROLLS; j++) {
-				temp_f = ( __ldg(( d_input + ( __float2int_rz(d_dm_shifts[c + j] * shift_two) ) )  + ( nsamp_counter + ( j * i_nsamp ) )) );
+				temp_f = ( __ldg(( d_input + ( __float2int_rz(d_dm_shifts[c + j] * shift_two) ) )  + ( nsamp_counter + ( (size_t) j * (size_t) i_nsamp ) )) );
 				
 				f_line[j][idx + 1].x = temp_f;
 				f_line[j][idx    ].y = temp_f;
@@ -274,7 +282,7 @@ namespace astroaccelerate {
 				shift[j] = __float2int_rz(shift_one * d_dm_shifts[c + j] + findex);
 			}
 			
-			nsamp_counter = ( nsamp_counter + ( UNROLLS * i_nsamp ) );
+			nsamp_counter = ( nsamp_counter + ( (size_t) UNROLLS * (size_t) i_nsamp ) );
 			
 			__syncthreads();
 		
@@ -318,7 +326,7 @@ namespace astroaccelerate {
       }
 
     int idx = ( threadIdx.x + ( threadIdx.y * SDIVINT ) );
-    int nsamp_counter = ( idx + ( blockIdx.x * ( 2 * SNUMREG * SDIVINT ) ) );
+    size_t nsamp_counter = ( (size_t) idx + (size_t) ( blockIdx.x * ( 2 * SNUMREG * SDIVINT ) ) ); // size_t: see the note on nsamp_counter at the top of this file
 
     float shift_two = ( mstartdm + ( __int2float_rz(blockIdx.y) * SFDIVINDM * mdmstep ) );
     float shift_one = ( __int2float_rz(threadIdx.y) * mdmstep );
@@ -337,7 +345,7 @@ namespace astroaccelerate {
 	  }
 	shift = __float2int_rz(shift_one * dm_shifts[c] + findex);
 
-	nsamp_counter = ( nsamp_counter + i_nsamp );
+	nsamp_counter = ( nsamp_counter + (size_t) i_nsamp );
 
 	__syncthreads();
 
@@ -379,7 +387,7 @@ namespace astroaccelerate {
 		}
 		
 		int idx = ( threadIdx.x + ( threadIdx.y * SDIVINT ) );
-		int nsamp_counter = ( idx + ( blockIdx.x * ( 2 * SNUMREG * SDIVINT ) ) );
+		size_t nsamp_counter = ( (size_t) idx + (size_t) ( blockIdx.x * ( 2 * SNUMREG * SDIVINT ) ) ); // size_t: see the note on nsamp_counter at the top of this file
 		
 		float shift_two = ( mstartdm + ( __int2float_rz(blockIdx.y) * SFDIVINDM * mdmstep ) );
 		float shift_one = ( __int2float_rz(threadIdx.y) * mdmstep );
@@ -396,7 +404,7 @@ namespace astroaccelerate {
 			}
 			shift = __float2int_rz(shift_one * d_dm_shifts[c] + findex);
 			
-			nsamp_counter = ( nsamp_counter + i_nsamp );
+			nsamp_counter = ( nsamp_counter + (size_t) i_nsamp );
 			
 			__syncthreads();
 			
