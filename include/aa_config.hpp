@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <set>
+#include <string>
 #include <vector>
 #include <wordexp.h>
 #include <algorithm>
@@ -50,6 +51,12 @@ namespace astroaccelerate {
 		int selected_card_id;           /**< Selected card id on this machine. */
 		int dered;                      /** Enable deredning. */
 		bool rfi;                       /**< Enable (true) or disable (false) host RFI reduction of the input data. */
+		bool mars_chunked;              /**< Enable (true) or disable (false) MARS neural-network RFI mitigation of each time chunk on the GPU, inside the pipeline. */
+		std::string mars_model;         /**< Optional: path to the MARS model (ONNX). Empty: the file that ships with AstroAccelerate. */
+		std::string mars_engine;        /**< Optional: path to a ready TensorRT engine to use in place of the model file. */
+		std::string mars_output_fil;    /**< Optional: write the MARS-cleaned data to this SIGPROC filterbank file. */
+		std::string mars_mask_fil;      /**< Optional: write the MARS replacement mask to this SIGPROC filterbank file. */
+		std::string mars_nn_mask_fil;   /**< Optional: write the mask predicted by the MARS network to this SIGPROC filterbank file. */
 		std::vector<aa_pipeline::debug> user_debug; /**< std::vector of debug flags. */
 		
 		void init(){
@@ -74,6 +81,12 @@ namespace astroaccelerate {
 			selected_card_id = 0;
 			dered = 0;
 			rfi = false;
+			mars_chunked = false;
+			mars_model.clear();
+			mars_engine.clear();
+			mars_output_fil.clear();
+			mars_mask_fil.clear();
+			mars_nn_mask_fil.clear();
 			user_debug = std::vector<aa_pipeline::debug>();
 		}
 		
@@ -102,6 +115,33 @@ namespace astroaccelerate {
 		aa_command_line_arguments user_cli; //The user supplied command line argument settings.
 		aa_config_flags flg;  //Configuration flags 
 		aa_ddtr_plan m_ddtr_plan; //The ddtr_plan that is configured by an instance of this class using an input file.
+
+		/** \brief Reads the next token of the input file as a path and expands "~" and environment variables.
+		 * \details The buffer here takes 4095 characters, but get_user_input() scans the whole file twice before
+		 * it gets here, with a buffer of 100. A path of 100 characters or more therefore still overruns that
+		 * buffer, which usually stops the program. */
+		static bool read_path(FILE *fp_in, std::string &path) {
+			char token[4096];
+			const int got = fscanf(fp_in, "%4095s", token);
+			if (got == EOF) {
+				// The parsing loop visits the last token of the file a second time at end of file.
+				// That is harmless if the path was already read, and an error if it never was.
+				if (path.empty()) fprintf(stderr, "failed to read input: a path is missing at the end of the input file\n");
+				return !path.empty();
+			}
+			if (got != 1) {
+				fprintf(stderr, "failed to read input\n");
+				return false;
+			}
+			wordexp_t expanded_string;
+			if (wordexp(token, &expanded_string, 0) != 0 || expanded_string.we_wordc < 1) {
+				fprintf(stderr, "failed to read path %s\n", token);
+				return false;
+			}
+			path = expanded_string.we_wordv[0];
+			wordfree(&expanded_string);
+			return true;
+		}
 
 		/** \brief Reads an input text file.
 		 * \details Parses the string content of the file, sets the user flags, pipeline components, and pipeline details.
@@ -197,6 +237,23 @@ namespace astroaccelerate {
 						flg.rfi = true;
 					if (strcmp(string, "oldrfi") == 0)
 						m_pipeline_options.insert(aa_pipeline::component_option::old_rfi);
+					if (strcmp(string, "mars_chunked") == 0)
+						flg.mars_chunked = true;
+					if (strcmp(string, "mars_model") == 0) {
+						if (!read_path(fp_in, flg.mars_model)) return false;
+					}
+					if (strcmp(string, "mars_engine") == 0) {
+						if (!read_path(fp_in, flg.mars_engine)) return false;
+					}
+					if (strcmp(string, "mars_output_fil") == 0) {
+						if (!read_path(fp_in, flg.mars_output_fil)) return false;
+					}
+					if (strcmp(string, "mars_mask_fil") == 0) {
+						if (!read_path(fp_in, flg.mars_mask_fil)) return false;
+					}
+					if (strcmp(string, "mars_nn_mask_fil") == 0) {
+						if (!read_path(fp_in, flg.mars_nn_mask_fil)) return false;
+					}
 					if (strcmp(string, "threshold") == 0) {
 						m_pipeline_options.insert(aa_pipeline::component_option::candidate_algorithm);
 						flg.candidate_algorithm = 1;

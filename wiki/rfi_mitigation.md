@@ -16,3 +16,9 @@ Image Right:  New algorithms using a moving average (enabled with both "zero_dm_
 ![](https://github.com/AstroAccelerateOrg/images/blob/master/wiki/rfi_removal/out_ani.gif)
 
 <sup>1</sup> With great thanks to Mitch Mickaliger and Ben Stappers for finding test data for us to use.  
+
+## **Neural-network RFI mitigation (MARS)**
+
+AstroAccelerate can also clean the data with MARS, a neural network that marks RFI and replaces the marked samples. It runs on the GPU for every time chunk, before the zero-dm options.  
+It is enabled using the keyword "mars_chunked" in the input file, and needs a build with TensorRT. The network and its weights come with AstroAccelerate.  
+See [MARS RFI mitigation](mars_rfi_mitigation.md).

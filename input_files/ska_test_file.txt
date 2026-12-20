@@ -31,6 +31,7 @@ output_DDTR_normalization
 -zero_dm_with_outliers
 -rfi
 -oldrfi
+-mars_chunked
 threshold
 baselinenoise
 -fdas_custom_fft

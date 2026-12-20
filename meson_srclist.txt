@@ -50,6 +50,7 @@ src/aa_fdas_device.cu
 src/aa_fdas_host.cu
 src/aa_fdas_util.cu
 src/aa_host_statistics.cu
+src/aa_mars.cu
 src/aa_bin_gpu.cpp
 src/aa_characteristics.cpp
 src/aa_corner_turn.cpp

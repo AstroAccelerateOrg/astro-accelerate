@@ -112,6 +112,7 @@ An example input configuration file is shown below:
     -zero_dm
     -zero_dm_with_outliers
     -rfi
+    -mars_chunked
     fdas_custom_fft
     -fdas_inbin
     fdas_norm
@@ -170,6 +171,14 @@ Setting `rfi`
 `rfi` tries to eliminate RFI.
 (Astro-Accelerate welcomes developers to supply the team with data that includes RFI, which would be very helpful.)
 
+Setting `mars_chunked`
+=
+`mars_chunked` cleans every time chunk on the GPU with the MARS neural network, which marks RFI and replaces the marked samples.
+It is optional and needs a build with TensorRT (see Step 2).
+The network and its trained weights ship with AstroAccelerate (`models/mars/mars.onnx`). The first run builds a TensorRT engine from them for the GPU in use, which takes some seconds, and saves it for later runs.
+The input data must be 8-bit with at least 512 channels.
+See `wiki/mars_rfi_mitigation.md` for the build, the other keywords and the limits.
+
 Setting `fdas_custom_fft`
 =
 `fdas_custom_fft` runs fourier domain acceleration search with a custom FFT.
@@ -225,6 +234,13 @@ in source.
 To run using the default Makefile, simply type
 
     make
+
+The optional MARS RFI mitigation (keyword `mars_chunked`) needs TensorRT and is built with the default Makefile only
+
+    make MARS=1 TENSORRT_INC=<directory with the TensorRT headers> TENSORRT_LIB=<directory with the TensorRT libraries>
+
+Without `MARS=1`, and in a CMake build, AstroAccelerate is built without MARS and does not need TensorRT.
+See `wiki/mars_rfi_mitigation.md`.
 
 To configure the build system using CMake, create a `build` directory
 

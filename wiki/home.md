@@ -10,6 +10,7 @@
 * [Calculation of mean and standard deviation](calculation_of_mean_and_standard_deviation.md)
 * [Dedispersion kernel parameter optimisation](dedispersion_kernel_parameter_optimisation.md)
 * [Fourier Domain Acceleration Search](fourier_domain_acceleration_search.md)
+* [MARS RFI mitigation](mars_rfi_mitigation.md)
 * [Past and present contributors to AstroAccelerate](past_and_present_contributors_to_astroaccelerate.md)
 * [RFI mitigation](rfi_mitigation.md)
 * [Single pulse search](single_pulse_search.md)
