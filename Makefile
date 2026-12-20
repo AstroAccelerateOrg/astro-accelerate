@@ -44,9 +44,29 @@ else
         --ptxas-options=-v -lcuda -lcudart  -lcurand -lcufft -lcudadevrt -Xptxas -dlcm=cg $(GENCODE_FLAGS) -Xcompiler -fopenmp
 endif
 
+# Optional MARS neural-network RFI mitigation (keyword 'mars_chunked' in the input file). Needs TensorRT 10:
+#   make MARS=1 TENSORRT_INC=<dir with NvInfer.h and NvOnnxParser.h> \
+#               TENSORRT_LIB=<dir with libnvinfer.so.10 and libnvonnxparser.so.10>
+# The network and its weights are in models/mars/mars.onnx; the program builds its TensorRT engine from that
+# file on first use.
+# Without MARS=1 the file is compiled as empty stand-ins, TensorRT is not needed, and the keyword is refused.
+# This Makefile is the only build with the switch: the CMake and Meson builds always compile the stand-ins.
+# src/aa_mars.cu reproduces MARS's half-precision arithmetic, so it is compiled without
+# --use_fast_math and without fused multiply-add, with or without MARS=1.
+# User guide: wiki/mars_rfi_mitigation.md
+MARS_NVCCFLAGS := $(INC) ${INCLUDE} -g -lineinfo -Xcompiler -O3 --fmad=false $(GENCODE_FLAGS) -Xcompiler -fopenmp
+ifeq ($(MARS),1)
+        MARS_NVCCFLAGS += -DAA_ENABLE_MARS -I$(TENSORRT_INC)
+        MARS_LIBS := -Xlinker $(TENSORRT_LIB)/libnvinfer.so.10 -Xlinker $(TENSORRT_LIB)/libnvonnxparser.so.10 -Xlinker -rpath -Xlinker $(TENSORRT_LIB)
+endif
+
 LIBJOBS := libastroaccelerate.a
 
 all:	MAKE_OBJ_FOLDER ${LIBJOBS} ${COMPILEJOBS} ${EXAMPLES_FILES}
+
+$(BUILD_DIR)aa_mars.o :	${SRC_DIR}aa_mars.cu
+			@echo Compiling $@ ...
+			nvcc $(MARS_NVCCFLAGS) -c -o $@ $<
 
 $(BUILD_DIR)%.o :	${SRC_DIR}%.cu
 			@echo Compiling $@ ...
@@ -64,19 +84,19 @@ libastroaccelerate.a: ${OBJ_FILES}
 			ar rcs libastroaccelerate.a $(OBJ_FILES)
 
 astro-accelerate: libastroaccelerate.a
-			nvcc -o astro-accelerate $(OBJ_FILES) -L$(ASTROLIB_DIR) -lastroaccelerate -L${LIB} $(NVCCFLAGS)
+			nvcc -o astro-accelerate $(OBJ_FILES) -L$(ASTROLIB_DIR) -lastroaccelerate -L${LIB} $(NVCCFLAGS) $(MARS_LIBS)
 
 examples_dedispersion: libastroaccelerate.a
-			nvcc -o examples_dedispersion ./examples/src/dedispersion.cpp -L$(ASTROLIB_DIR) -lastroaccelerate -L${LIB} $(NVCCFLAGS)
+			nvcc -o examples_dedispersion ./examples/src/dedispersion.cpp -L$(ASTROLIB_DIR) -lastroaccelerate -L${LIB} $(NVCCFLAGS) $(MARS_LIBS)
 
 examples_periodicity: libastroaccelerate.a
-			nvcc -o examples_periodicity ./examples/src/periodicity.cpp -L$(ASTROLIB_DIR) -lastroaccelerate -L${LIB} $(NVCCFLAGS)
+			nvcc -o examples_periodicity ./examples/src/periodicity.cpp -L$(ASTROLIB_DIR) -lastroaccelerate -L${LIB} $(NVCCFLAGS) $(MARS_LIBS)
 
 examples_dedispersion_and_analysis: libastroaccelerate.a
-			nvcc -o examples_dedispersion_and_analysis ./examples/src/dedispersion_and_analysis.cpp -L$(ASTROLIB_DIR) -lastroaccelerate -L${LIB} $(NVCCFLAGS)
+			nvcc -o examples_dedispersion_and_analysis ./examples/src/dedispersion_and_analysis.cpp -L$(ASTROLIB_DIR) -lastroaccelerate -L${LIB} $(NVCCFLAGS) $(MARS_LIBS)
 
 examples_filterbank_dedispersion: libastroaccelerate.a
-			nvcc -o examples_filterbank_dedispersion ./examples/src/filterbank_dedispersion.cpp -L$(ASTROLIB_DIR) -lastroaccelerate -L${LIB} $(NVCCFLAGS)
+			nvcc -o examples_filterbank_dedispersion ./examples/src/filterbank_dedispersion.cpp -L$(ASTROLIB_DIR) -lastroaccelerate -L${LIB} $(NVCCFLAGS) $(MARS_LIBS)
 
 clean:
 	rm -f astro-accelerate *.a $(BUILD_DIR)*.o $(ASTROLIB_DIR)*.a $(EXAMPLES_FILES)

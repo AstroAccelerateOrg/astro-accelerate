@@ -35,6 +35,7 @@
 
 #include "aa_filterbank_metadata.hpp"
 #include "aa_device_load_data.hpp"
+#include "aa_mars.hpp"
 #include "aa_bin_gpu.hpp"
 #include "aa_zero_dm.hpp"
 #include "aa_zero_dm_outliers.hpp"
@@ -639,6 +640,8 @@ namespace astroaccelerate {
 					printf("\nNumber of samples processed: %ld", inc);
 					printf("\nReal-time speedup factor: %lf\n", (tstart_local) / time);
 					
+					// MARS: log its summary, write its optional output files and free its GPU memory. Does nothing if MARS was not set up.
+					mars_chunk_finish();
 					cleanup_DDTR();
 					status_code = aa_pipeline_runner::status::finished_component;
 					did_notify_of_finishing_component = true;
@@ -698,6 +701,23 @@ namespace astroaccelerate {
 				if(CUDA_error != cudaSuccess) {
 					pipeline_error = PIPELINE_ERROR_COPY_TO_DEVICE;
 					LOG(log_level::error, "GPU error at ZeroDM kernel. (" + std::string(cudaGetErrorString(CUDA_error)) + ")");
+				}
+				//-------------------------<
+				
+				
+				//---------> MARS RFI mitigation of this chunk (optional; set up with mars_chunk_configure before the pipeline was planned)
+				// The chunk is cleaned in place on the GPU. d_DDTR_output is free at this point and serves as working space.
+				// inc is the index of the chunk's first time sample in the observation; the chunk holds the samples that
+				// this iteration processes plus maxshift_original more, which de-dispersion needs past the end.
+				// MARS adds its own entries ("MARS ...") to the time log, so the DDTR timer is paused while it runs.
+				if (mars_chunk_enabled() && pipeline_error==PIPELINE_ERROR_NO_ERROR) {
+					m_ddtr_total_timer.Stop();
+					time_log.adding("DDTR", "total", m_ddtr_total_timer.Elapsed());
+					if (!mars_chunk_clean(d_DDTR_input, d_DDTR_output, m_input_buffer, (size_t) inc, (size_t) (t_processed[0][current_time_chunk] + maxshift_original))) {
+						pipeline_error = PIPELINE_ERROR_RFI;
+						LOG(log_level::error, "MARS RFI mitigation of the time chunk failed.");
+					}
+					m_ddtr_total_timer.Start();
 				}
 				//-------------------------<
 				

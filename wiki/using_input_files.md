@@ -32,6 +32,7 @@ analysis
 -zero_dm  
 -zero_dm_with_outliers  
 -rfi  
+-mars_chunked  
 -threshold  
 -baselinenoise  
 -fdas_custom_fft  
@@ -84,6 +85,8 @@ _zero_dm_ you can guess.
 _zero_dm_with_outliers_ this is part of the rfi mitigation routine and aims to remove RFI in spectra.
 
 _rfi_ again this tries to eliminate RFI in channels.  
+
+_mars_chunked_ cleans every time chunk on the GPU with the MARS neural network. It needs a build with MARS. See [MARS RFI mitigation](mars_rfi_mitigation.md), which also lists the optional keywords that go with it.  
 
 _threshold_ This outputs a thresholded de-dispersed plane (AstroAccelerate normally outputs peaks only).
 

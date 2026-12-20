@@ -26,6 +26,7 @@
 
 #include "aa_log.hpp"
 #include "aa_host_rfi.hpp"
+#include "aa_mars.hpp"
 
 #include "aa_welcome_notice.hpp"
 
@@ -80,6 +81,29 @@ int main(int argc, char *argv[]) {
 	if (user_flags.rfi == 1) {
 		LOG(log_level::notice, "Performing host RFI reduction. This feature is experimental.");
 		rfi(filterbank_metadata.nsamples(), filterbank_metadata.nchans(), filterbank_datafile.input_buffer_modifiable());
+	}
+
+	// MARS: neural-network RFI mitigation of each time chunk on the GPU, inside the pipeline. Optional (keyword
+	// 'mars_chunked' in the input file) and limited to 8-bit input. Set up here, before the pipeline is planned:
+	// it holds back GPU memory, and the plan made below sizes the time chunks from the memory that is still free.
+	// The pipeline then cleans every chunk itself (see aa_permitted_pipelines_generic.hpp and aa_mars.hpp).
+	if (user_flags.mars_chunked) {
+		aa_mars_options mars_options;
+		mars_options.model_path = user_flags.mars_model;
+		mars_options.engine_path = user_flags.mars_engine;
+		mars_options.input_fil = file_path;
+		mars_options.output_fil = user_flags.mars_output_fil;
+		mars_options.mask_fil = user_flags.mars_mask_fil;
+		mars_options.nn_mask_fil = user_flags.mars_nn_mask_fil;
+		LOG(log_level::notice, "MARS RFI mitigation will run on each time chunk inside the pipeline.");
+		if (!mars_chunk_configure(mars_options,
+				filterbank_metadata.nchans(),
+				(size_t) filterbank_metadata.nsamples(),
+				filterbank_metadata.tsamp(),
+				filterbank_metadata.nbits())) {
+			LOG(log_level::error, "MARS RFI mitigation could not be set up; stopping.");
+			return 1;
+		}
 	}
 
 	// What is this doing
