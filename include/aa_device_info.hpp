@@ -175,8 +175,15 @@ private:
 		selected_card_info.driver_version = driverVersion;
 		selected_card_info.runtime_version = runtimeVersion;
 		selected_card_info.global_memory = deviceProp.totalGlobalMem;
+		// CUDA 13 removed clockRate and memoryClockRate from cudaDeviceProp, so this file did not compile with it.
+		// With CUDA 13 or later the two values are not available and are reported as 0.
+		#if defined(CUDART_VERSION) && CUDART_VERSION >= 13000
+		selected_card_info.clock_rate = 0;
+		selected_card_info.memory_clock_rate = 0;
+		#else
 		selected_card_info.clock_rate = deviceProp.clockRate;
 		selected_card_info.memory_clock_rate = deviceProp.memoryClockRate;
+		#endif
 		selected_card_info.memory_bus_width = deviceProp.memoryBusWidth;
 		selected_card_info.l2_cache_size = deviceProp.l2CacheSize;
 		selected_card_info.compute_capability_major = deviceProp.major;
